@@ -29,7 +29,7 @@ def process_file(before_file, after_file):
             message='loadtxt: input contained no data',
             category=UserWarning,
         )
-        points = np.loadtxt(before_file, ndmin=2, encoding='utf-8')
+        points = np.loadtxt(before_file, ndmin=2, encoding='utf-8-sig')
     if points.size == 0 or points.ndim != 2 or points.shape[1] < 5:
         raise ValueError(
             f"输入点云至少需要 5 列有效数据，实际形状为 {points.shape}：{before_file}"

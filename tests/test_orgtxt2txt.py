@@ -128,6 +128,16 @@ class ProcessLasFilesTest(unittest.TestCase):
             self.assertEqual(os.listdir(in_dir), ['武汉大学_12.txt'])
             self.assertEqual(_read(os.path.join(out_dir, 'scene_12.txt')), '10 20 30 2 0\n')
 
+    def test_utf8_bom_input_does_not_leak_bom_into_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bom_file = os.path.join(tmp, 'Area_15.txt')
+            with open(bom_file, 'w', encoding='utf-8-sig') as f:
+                f.write('1 2 3 4 5 6 7\n')
+            orgtxt2txt.process_las_files(tmp)
+            content = _read(os.path.join(tmp, 'scene_15.txt'))
+            self.assertEqual(content, '1 2 3 7 0\n')
+            self.assertFalse(content.startswith('\ufeff'))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -374,6 +374,7 @@ class I18nSymmetryAndTitleTest(unittest.TestCase):
             "Top View",
         )
         self.assertEqual(p2txt_core.format_view_title("俯视图", "视图"), "俯视图")
+        self.assertEqual(en["clear_button"], "Clear Output && Views")
 
 
 if __name__ == "__main__":

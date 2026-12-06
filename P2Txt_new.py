@@ -19,9 +19,10 @@ from PyQt6.QtGui import (
     QColor,
     QIcon,
     QPainter,
+    QPainterPath,
     QPalette,
+    QPen,
     QPixmap,
-    QPolygonF,
     QTextCursor,
 )
 from PyQt6.QtWidgets import (
@@ -29,6 +30,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -38,6 +40,8 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
+    QStyle,
+    QStyleOptionButton,
     QTabWidget,
     QTextEdit,
     QVBoxLayout,
@@ -89,30 +93,63 @@ class SignalLike(Protocol):
 
 
 class ArrowComboBox(QComboBox):
-    """在自定义 QSS 下保持 Fusion 下拉箭头清晰可见的组合框。"""
+    """在自定义 QSS 与 Fusion 风格下绘制清晰抗锯齿 V 形下拉箭头的组合框。"""
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
         arrow_color = self.palette().color(
             QPalette.ColorGroup.Normal
             if self.isEnabled()
             else QPalette.ColorGroup.Disabled,
             QPalette.ColorRole.ButtonText,
         )
-        painter.setBrush(QBrush(arrow_color))
-        cx = float(self.width()) - 10.0
+        pen = QPen(arrow_color, 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        cx = float(self.width()) - 12.0
         cy = float(self.height()) / 2.0
-        triangle = QPolygonF(
-            [
-                QPointF(cx - 4.0, cy - 2.0),
-                QPointF(cx + 4.0, cy - 2.0),
-                QPointF(cx, cy + 3.0),
-            ]
+        chevron = QPainterPath()
+        chevron.moveTo(QPointF(cx - 3.8, cy - 1.6))
+        chevron.lineTo(QPointF(cx, cy + 2.2))
+        chevron.lineTo(QPointF(cx + 3.8, cy - 1.6))
+        painter.drawPath(chevron)
+        painter.end()
+
+
+class LinearCheckBox(QCheckBox):
+    """在自定义 QSS 勾选态（#5E6AD2）上绘制清晰白色对勾的复选框。"""
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        ind_rect = self.style().subElementRect(
+            QStyle.SubElement.SE_CheckBoxIndicator, opt, self
         )
-        painter.drawPolygon(triangle)
+        if not ind_rect.isValid():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        pen = QPen(QColor("#FFFFFF"), 1.8)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        x0 = float(ind_rect.x())
+        y0 = float(ind_rect.y())
+        w = float(ind_rect.width())
+        h = float(ind_rect.height())
+        check_path = QPainterPath()
+        check_path.moveTo(QPointF(x0 + w * 0.23, y0 + h * 0.53))
+        check_path.lineTo(QPointF(x0 + w * 0.43, y0 + h * 0.73))
+        check_path.lineTo(QPointF(x0 + w * 0.78, y0 + h * 0.30))
+        painter.drawPath(check_path)
         painter.end()
 
 
@@ -314,28 +351,66 @@ class ApiWorker(QThread):
             self._emit_error(f"Dashscope API调用处理失败: {exc}")
 
 
-MORANDI_LIGHT = {
-    "bg": "#EAE0D5",
-    "bg_alt": "#DCD0C0",
-    "fg": "#5D5C61",
-    "accent": "#B6A693",
-    "button": "#C9B7A8",
-    "button_fg": "#4A4A48",
-    "border": "#A99A8D",
-    "text_area_bg": "#F5F5F5",
-    "placeholder": "#8B8580",
+LINEAR_LIGHT = {
+    "bg": "#F7F8FA",
+    "bg_alt": "#FFFFFF",
+    "card_bg": "#FFFFFF",
+    "fg": "#181A1F",
+    "fg_muted": "#6B7280",
+    "accent": "#5E6AD2",
+    "primary_hover": "#6875DF",
+    "primary_pressed": "#4E5AC0",
+    "primary_disabled_bg": "#C7CCF2",
+    "primary_disabled_fg": "#FFFFFF",
+    "button": "#FFFFFF",
+    "button_hover": "#F1F3F7",
+    "button_pressed": "#E6E9F0",
+    "button_fg": "#181A1F",
+    "border": "#E4E7EC",
+    "border_hover": "#CBD1DC",
+    "text_area_bg": "#FFFFFF",
+    "input_bg": "#FFFFFF",
+    "placeholder": "#9CA3AF",
+    "tab_selected_bg": "#FFFFFF",
+    "tab_selected_border": "#E4E7EC",
+    "tab_hover_bg": "#ECEEF2",
+    "disabled_bg": "#F3F4F6",
+    "disabled_fg": "#9CA3AF",
+    "disabled_border": "#E5E7EB",
+    "checkbox_border": "#C4CAD4",
 }
-MORANDI_DARK = {
-    "bg": "#3C3F41",
-    "bg_alt": "#4A4E51",
-    "fg": "#E0E0E0",
-    "accent": "#6E7F80",
-    "button": "#5A5E61",
-    "button_fg": "#E0E0E0",
-    "border": "#2A2D2F",
-    "text_area_bg": "#2B2B2B",
-    "placeholder": "#8E9396",
+LINEAR_DARK = {
+    "bg": "#0F1115",
+    "bg_alt": "#161920",
+    "card_bg": "#161920",
+    "fg": "#ECEEF2",
+    "fg_muted": "#8A8F98",
+    "accent": "#5E6AD2",
+    "primary_hover": "#6875DF",
+    "primary_pressed": "#4E5AC0",
+    "primary_disabled_bg": "#252A40",
+    "primary_disabled_fg": "#6C7393",
+    "button": "#1C2029",
+    "button_hover": "#252A36",
+    "button_pressed": "#171A22",
+    "button_fg": "#ECEEF2",
+    "border": "#262A34",
+    "border_hover": "#383E4C",
+    "text_area_bg": "#161920",
+    "input_bg": "#161920",
+    "placeholder": "#5C6270",
+    "tab_selected_bg": "#222733",
+    "tab_selected_border": "#323846",
+    "tab_hover_bg": "#191D26",
+    "disabled_bg": "#14171E",
+    "disabled_fg": "#545B69",
+    "disabled_border": "#20242D",
+    "checkbox_border": "#3E4554",
 }
+
+# 保留历史常量别名以兼容外部导入
+MORANDI_LIGHT = LINEAR_LIGHT
+MORANDI_DARK = LINEAR_DARK
 
 
 class PointCloudAnalyzerApp(QMainWindow):
@@ -454,18 +529,27 @@ class PointCloudAnalyzerApp(QMainWindow):
         return ""
 
     def initUI(self) -> None:
-        self.setGeometry(100, 100, 1200, 700)
+        self.setGeometry(100, 100, 1200, 720)
         main_widget = QWidget()
         self.setCentralWidget(main_widget)
         main_layout = QVBoxLayout(main_widget)
-        top_controls_layout = QHBoxLayout()
+        main_layout.setContentsMargins(16, 12, 16, 12)
+        main_layout.setSpacing(12)
+
+        top_bar = QFrame()
+        top_bar.setObjectName("topToolbar")
+        top_controls_layout = QHBoxLayout(top_bar)
+        top_controls_layout.setContentsMargins(12, 8, 12, 8)
+        top_controls_layout.setSpacing(10)
 
         self.lang_label_widget = QLabel()
+        self.lang_label_widget.setObjectName("mutedLabel")
         top_controls_layout.addWidget(self.lang_label_widget)
 
         self.lang_combo = ArrowComboBox()
         self.lang_combo.addItem("中文", "zh")
         self.lang_combo.addItem("English", "en")
+        self.lang_combo.setMinimumWidth(98)
         current_idx = self.lang_combo.findData(self.current_lang)
         if current_idx != -1:
             self.lang_combo.setCurrentIndex(current_idx)
@@ -474,38 +558,55 @@ class PointCloudAnalyzerApp(QMainWindow):
         )
         top_controls_layout.addWidget(self.lang_combo)
 
+        top_divider = QFrame()
+        top_divider.setObjectName("toolbarDivider")
+        top_divider.setFrameShape(QFrame.Shape.VLine)
+        top_divider.setFixedWidth(1)
+        top_divider.setFixedHeight(18)
+        top_controls_layout.addWidget(top_divider)
+
         self.api_key_label = QLabel()
+        self.api_key_label.setObjectName("mutedLabel")
         top_controls_layout.addWidget(self.api_key_label)
 
         self.api_key_input = QLineEdit()
         if self.api_key_input_default:
             self.api_key_input.setText(self.api_key_input_default)
         self.api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key_input.setMinimumWidth(220)
+        self.api_key_input.setMinimumWidth(250)
+        self.api_key_input.setMaximumWidth(340)
         cast(SignalLike, self.api_key_input.textChanged).connect(
             lambda _text: self._refresh_api_key_placeholder()
         )
         top_controls_layout.addWidget(self.api_key_input)
 
-        self.remember_key_checkbox = QCheckBox()
+        self.remember_key_checkbox = LinearCheckBox()
         self.remember_key_checkbox.setChecked(self.remember_api_key_default)
         cast(SignalLike, self.remember_key_checkbox.toggled).connect(
             self._on_remember_key_toggled
         )
         top_controls_layout.addWidget(self.remember_key_checkbox)
 
+        top_controls_layout.addStretch(1)
+
         self.dark_mode_button = QPushButton()
+        self.dark_mode_button.setObjectName("secondaryButton")
         cast(SignalLike, self.dark_mode_button.clicked).connect(
             self.toggle_dark_mode
         )
         top_controls_layout.addWidget(self.dark_mode_button)
-        top_controls_layout.addStretch(1)
-        main_layout.addLayout(top_controls_layout)
+        main_layout.addWidget(top_bar)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(8)
+
         left_pane = QWidget()
         left_layout = QVBoxLayout(left_pane)
+        left_layout.setContentsMargins(0, 0, 4, 0)
+        left_layout.setSpacing(6)
         self.view_tabs = QTabWidget()
+        self.view_tabs.tabBar().setDrawBase(False)
 
         initial_2d_placeholder = self.i18n.get(
             "views_placeholder", "Load a point cloud to generate views."
@@ -536,6 +637,7 @@ class PointCloudAnalyzerApp(QMainWindow):
         self.threed_view_widget = QWidget()
         threed_view_layout = QVBoxLayout(self.threed_view_widget)
         threed_view_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        threed_view_layout.setSpacing(14)
 
         self.threed_placeholder_label = QLabel(
             self.i18n.get(
@@ -543,10 +645,13 @@ class PointCloudAnalyzerApp(QMainWindow):
                 "Load point cloud and click 'Launch 3D Viewer'",
             )
         )
+        self.threed_placeholder_label.setObjectName("mutedLabel")
         self.threed_placeholder_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        threed_view_layout.addStretch(1)
         threed_view_layout.addWidget(self.threed_placeholder_label)
 
         self.launch_3d_button = QPushButton()
+        self.launch_3d_button.setObjectName("secondaryButton")
         cast(SignalLike, self.launch_3d_button.clicked).connect(
             self.launch_3d_viewer_action
         )
@@ -563,34 +668,47 @@ class PointCloudAnalyzerApp(QMainWindow):
 
         right_pane = QWidget()
         right_layout = QVBoxLayout(right_pane)
+        right_layout.setContentsMargins(4, 0, 0, 0)
+        right_layout.setSpacing(6)
         self.output_label = QLabel()
+        self.output_label.setObjectName("sectionTitle")
+        self.output_label.setFixedHeight(31)
         right_layout.addWidget(self.output_label)
         self.api_output_text = QTextEdit()
+        self.api_output_text.setObjectName("outputCard")
         self.api_output_text.setReadOnly(True)
         right_layout.addWidget(self.api_output_text)
         self.splitter.addWidget(right_pane)
-        self.splitter.setSizes([self.width() // 2, self.width() // 2])
-        main_layout.addWidget(self.splitter)
+        self.splitter.setSizes([610, 550])
+        main_layout.addWidget(self.splitter, stretch=1)
 
         bottom_buttons_layout = QHBoxLayout()
+        bottom_buttons_layout.setContentsMargins(0, 2, 0, 0)
+        bottom_buttons_layout.setSpacing(10)
+
         self.load_button = QPushButton()
+        self.load_button.setObjectName("secondaryButton")
         cast(SignalLike, self.load_button.clicked).connect(
             self.load_point_cloud_action
         )
         bottom_buttons_layout.addWidget(self.load_button)
 
+        self.clear_button = QPushButton()
+        self.clear_button.setObjectName("secondaryButton")
+        cast(SignalLike, self.clear_button.clicked).connect(
+            self.clear_all_action
+        )
+        bottom_buttons_layout.addWidget(self.clear_button)
+
+        bottom_buttons_layout.addStretch(1)
+
         self.analyze_button = QPushButton()
+        self.analyze_button.setObjectName("primaryActionButton")
         cast(SignalLike, self.analyze_button.clicked).connect(
             self.analyze_scene_action
         )
         self.analyze_button.setEnabled(False)
         bottom_buttons_layout.addWidget(self.analyze_button)
-
-        self.clear_button = QPushButton()
-        cast(SignalLike, self.clear_button.clicked).connect(
-            self.clear_all_action
-        )
-        bottom_buttons_layout.addWidget(self.clear_button)
         main_layout.addLayout(bottom_buttons_layout)
 
         self.apply_theme()
@@ -733,141 +851,250 @@ class PointCloudAnalyzerApp(QMainWindow):
             cast(QApplication, app_inst).setPalette(palette)
 
         fg_color = self.current_theme["fg"]
+        fg_muted = self.current_theme["fg_muted"]
         bg_color = self.current_theme["bg"]
-        bg_alt_color = self.current_theme["bg_alt"]
+        card_bg = self.current_theme["card_bg"]
         text_area_bg_color = self.current_theme["text_area_bg"]
+        input_bg = self.current_theme["input_bg"]
         button_color = self.current_theme["button"]
+        button_hover = self.current_theme["button_hover"]
+        button_pressed = self.current_theme["button_pressed"]
         button_fg_color = self.current_theme["button_fg"]
         border_color = self.current_theme["border"]
+        border_hover = self.current_theme["border_hover"]
         accent_color = self.current_theme["accent"]
-
-        q_accent_color = QColor(accent_color)
-        pressed_button_bg = (
-            q_accent_color.darker(120).name()
-            if q_accent_color.isValid()
-            else accent_color
-        )
-
-        q_fg_color_obj = QColor(fg_color)
-        disabled_fg_color = (
-            q_fg_color_obj.lighter(145).name()
-            if self.current_theme == MORANDI_LIGHT
-            else q_fg_color_obj.darker(145).name()
-        )
-        if not q_fg_color_obj.isValid():
-            disabled_fg_color = fg_color
-
-        disabled_bg_color = (
-            QColor(button_color).lighter(112).name()
-            if self.current_theme == MORANDI_LIGHT
-            else QColor(button_color).darker(115).name()
-        )
-        if not QColor(button_color).isValid():
-            disabled_bg_color = bg_alt_color
-
-        disabled_border_color = (
-            QColor(border_color).lighter(110).name()
-            if QColor(border_color).isValid()
-            else border_color
-        )
-        checkbox_border_color = (
-            "#7A8288" if self.current_theme == MORANDI_DARK else border_color
-        )
-        highlighted_text_color_on_accent_str = palette.color(
-            QPalette.ColorRole.HighlightedText
-        ).name()
+        primary_hover = self.current_theme["primary_hover"]
+        primary_pressed = self.current_theme["primary_pressed"]
+        primary_disabled_bg = self.current_theme["primary_disabled_bg"]
+        primary_disabled_fg = self.current_theme["primary_disabled_fg"]
+        tab_selected_bg = self.current_theme["tab_selected_bg"]
+        tab_selected_border = self.current_theme["tab_selected_border"]
+        tab_hover_bg = self.current_theme["tab_hover_bg"]
+        disabled_bg_color = self.current_theme["disabled_bg"]
+        disabled_fg_color = self.current_theme["disabled_fg"]
+        disabled_border_color = self.current_theme["disabled_border"]
+        checkbox_border_color = self.current_theme["checkbox_border"]
+        highlighted_text_color_on_accent_str = "#FFFFFF"
 
         common_style = f"""
-            QMainWindow {{ background-color: {bg_color}; }}
-            QWidget {{ color: {fg_color}; font-size: 10pt; }}
-            QFrame {{ background-color: {bg_color}; }}
-            QLabel {{ color: {fg_color}; background-color: transparent; }}
-            QCheckBox {{
+            QMainWindow {{
+                background-color: {bg_color};
+            }}
+            QWidget {{
+                color: {fg_color};
+                font-family: "Inter", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+                font-size: 13px;
+            }}
+            QFrame#topToolbar {{
+                background-color: {card_bg};
+                border: 1px solid {border_color};
+                border-radius: 8px;
+            }}
+            QFrame#toolbarDivider {{
+                background-color: {border_color};
+                border: none;
+            }}
+            QLabel {{
                 color: {fg_color};
                 background-color: transparent;
-                spacing: 5px;
-                padding: 2px 4px;
+            }}
+            QLabel#mutedLabel {{
+                color: {fg_muted};
+                font-size: 12px;
+                font-weight: 500;
+            }}
+            QLabel#sectionTitle {{
+                color: {fg_muted};
+                font-size: 12px;
+                font-weight: 600;
+                padding: 4px 2px;
+            }}
+            QCheckBox {{
+                color: {fg_muted};
+                background-color: transparent;
+                spacing: 6px;
+                padding: 3px 6px;
+                font-size: 12px;
+                font-weight: 500;
+            }}
+            QCheckBox:hover {{
+                color: {fg_color};
             }}
             QCheckBox::indicator {{
-                width: 15px;
-                height: 15px;
+                width: 16px;
+                height: 16px;
                 border: 1px solid {checkbox_border_color};
-                border-radius: 3px;
-                background-color: {text_area_bg_color};
+                border-radius: 4px;
+                background-color: {input_bg};
+            }}
+            QCheckBox::indicator:hover {{
+                border: 1px solid {accent_color};
             }}
             QCheckBox::indicator:checked {{
                 background-color: {accent_color};
-                border: 1px solid {checkbox_border_color};
+                border: 1px solid {accent_color};
             }}
             QPushButton {{
                 background-color: {button_color};
                 color: {button_fg_color};
                 border: 1px solid {border_color};
-                padding: 5px 10px;
+                padding: 6px 14px;
                 min-height: 20px;
-                border-radius: 3px;
+                border-radius: 6px;
+                font-weight: 500;
             }}
-            QPushButton:hover {{ background-color: {accent_color}; }}
-            QPushButton:pressed {{ background-color: {pressed_button_bg}; }}
+            QPushButton:hover {{
+                background-color: {button_hover};
+                border: 1px solid {border_hover};
+            }}
+            QPushButton:pressed {{
+                background-color: {button_pressed};
+            }}
             QPushButton:disabled {{
                 background-color: {disabled_bg_color};
                 color: {disabled_fg_color};
                 border: 1px solid {disabled_border_color};
             }}
-            QLineEdit, QTextEdit {{
+            QPushButton#primaryActionButton {{
+                background-color: {accent_color};
+                color: #FFFFFF;
+                border: 1px solid {accent_color};
+                padding: 6px 20px;
+                min-height: 20px;
+                border-radius: 6px;
+                font-weight: 600;
+            }}
+            QPushButton#primaryActionButton:hover {{
+                background-color: {primary_hover};
+                border: 1px solid {primary_hover};
+            }}
+            QPushButton#primaryActionButton:pressed {{
+                background-color: {primary_pressed};
+                border: 1px solid {primary_pressed};
+            }}
+            QPushButton#primaryActionButton:disabled {{
+                background-color: {primary_disabled_bg};
+                color: {primary_disabled_fg};
+                border: 1px solid {primary_disabled_bg};
+            }}
+            QLineEdit {{
+                background-color: {input_bg};
+                color: {fg_color};
+                border: 1px solid {border_color};
+                padding: 5px 10px;
+                min-height: 20px;
+                border-radius: 6px;
+                selection-background-color: {accent_color};
+                selection-color: {highlighted_text_color_on_accent_str};
+            }}
+            QLineEdit:hover {{
+                border: 1px solid {border_hover};
+            }}
+            QLineEdit:focus {{
+                border: 1px solid {accent_color};
+            }}
+            QTextEdit {{
                 background-color: {text_area_bg_color};
                 color: {fg_color};
                 border: 1px solid {border_color};
-                padding: 3px 5px;
-                border-radius: 3px;
+                padding: 10px 12px;
+                border-radius: 8px;
                 selection-background-color: {accent_color};
                 selection-color: {highlighted_text_color_on_accent_str};
+            }}
+            QTextEdit:focus {{
+                border: 1px solid {accent_color};
             }}
             QTabWidget::pane {{
                 border: 1px solid {border_color};
-                background-color: {bg_alt_color};
-                border-top-right-radius: 3px;
-                border-bottom-left-radius: 3px;
-                border-bottom-right-radius: 3px;
+                background-color: {card_bg};
+                border-radius: 8px;
+                padding: 6px;
             }}
-            QTabWidget > QWidget {{ background-color: {bg_alt_color}; }}
-            QTabWidget > QWidget > QLabel {{ background-color: {bg_alt_color}; }}
+            QTabWidget::tab-bar {{
+                left: 0px;
+            }}
+            QTabWidget > QWidget {{
+                background-color: {card_bg};
+            }}
+            QTabWidget > QWidget > QLabel {{
+                background-color: {card_bg};
+                color: {fg_muted};
+            }}
+            QTabBar {{
+                background-color: {bg_color};
+                border: none;
+            }}
             QTabBar::tab {{
-                background: {button_color};
-                color: {button_fg_color};
-                border: 1px solid {border_color};
-                border-bottom: none;
-                padding: 6px 12px;
-                border-top-left-radius: 3px;
-                border-top-right-radius: 3px;
+                background-color: transparent;
+                color: {fg_muted};
+                border: 1px solid transparent;
+                padding: 5px 14px;
+                margin-right: 4px;
+                margin-bottom: 6px;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 500;
             }}
             QTabBar::tab:selected {{
-                background: {bg_alt_color};
+                background-color: {tab_selected_bg};
+                color: {fg_color};
+                border: 1px solid {tab_selected_border};
+                font-weight: 600;
+            }}
+            QTabBar::tab:!selected:hover {{
+                background-color: {tab_hover_bg};
                 color: {fg_color};
             }}
-            QTabBar::tab:!selected:hover {{ background: {accent_color}; }}
-            QSplitter::handle {{ background-color: {border_color}; }}
-            QSplitter::handle:horizontal {{ width: 3px; margin: 1px 0; }}
-            QSplitter::handle:vertical {{ height: 3px; margin: 0 1px; }}
+            QSplitter::handle {{
+                background-color: {border_color};
+            }}
+            QSplitter::handle:horizontal {{
+                width: 2px;
+                margin: 36px 3px 4px 3px;
+                background-color: {border_color};
+            }}
+            QSplitter::handle:horizontal:hover {{
+                background-color: {accent_color};
+            }}
+            QSplitter::handle:vertical {{
+                height: 2px;
+                margin: 3px 0;
+                background-color: {border_color};
+            }}
+            QSplitter::handle:vertical:hover {{
+                background-color: {accent_color};
+            }}
             QComboBox {{
                 border: 1px solid {border_color};
-                padding: 3px 24px 3px 8px;
+                padding: 5px 28px 5px 10px;
+                min-height: 20px;
                 background-color: {button_color};
                 color: {button_fg_color};
-                border-radius: 3px;
+                border-radius: 6px;
+                font-weight: 500;
                 selection-background-color: {accent_color};
                 selection-color: {highlighted_text_color_on_accent_str};
             }}
-            QComboBox:editable {{ background: {text_area_bg_color}; }}
+            QComboBox:hover {{
+                background-color: {button_hover};
+                border: 1px solid {border_hover};
+            }}
+            QComboBox:focus {{
+                border: 1px solid {accent_color};
+            }}
+            QComboBox:editable {{
+                background-color: {input_bg};
+            }}
             QComboBox::drop-down {{
                 subcontrol-origin: padding;
                 subcontrol-position: top right;
-                width: 20px;
+                width: 24px;
                 border-left-width: 1px;
                 border-left-color: {border_color};
                 border-left-style: solid;
-                border-top-right-radius: 3px;
-                border-bottom-right-radius: 3px;
+                border-top-right-radius: 6px;
+                border-bottom-right-radius: 6px;
             }}
             QComboBox::down-arrow {{
                 width: 0px;
@@ -876,14 +1103,27 @@ class PointCloudAnalyzerApp(QMainWindow):
             }}
             QComboBox QAbstractItemView {{
                 border: 1px solid {border_color};
-                background-color: {text_area_bg_color};
+                background-color: {card_bg};
                 color: {fg_color};
+                padding: 4px;
+                outline: none;
                 selection-background-color: {accent_color};
                 selection-color: {highlighted_text_color_on_accent_str};
             }}
-            QStatusBar {{ background-color: {bg_alt_color}; color: {fg_color}; }}
-            QMessageBox, QProgressDialog {{ background-color: {bg_color}; color: {fg_color}; }}
-            QMessageBox QLabel, QProgressDialog QLabel {{ color: {fg_color}; background-color: transparent; }}
+            QStatusBar {{
+                background-color: {bg_color};
+                color: {fg_muted};
+                border-top: 1px solid {border_color};
+                font-size: 12px;
+            }}
+            QMessageBox, QProgressDialog {{
+                background-color: {card_bg};
+                color: {fg_color};
+            }}
+            QMessageBox QLabel, QProgressDialog QLabel {{
+                color: {fg_color};
+                background-color: transparent;
+            }}
         """
         self.setStyleSheet(common_style)
 

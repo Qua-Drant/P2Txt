@@ -238,10 +238,15 @@ class ApiWorkerAndS1Test(GuiStage2BaseTestCase):
         win = self._prepare_loaded_window()
 
         def fake_error_call(**_kwargs):
+            # S6：先产出一帧 200 正常流式文本，使 raw_vlm_output_buffer 非空，再返回错误帧
             yield self._make_chunk(
-                status_code=401,
-                code="InvalidApiKey",
-                message="Invalid API-key provided.",
+                status_code=200,
+                text="已接收的半截流式分析\n- 建筑物位于北侧",
+            )
+            yield self._make_chunk(
+                status_code=500,
+                code="InternalError",
+                message="Upstream service error.",
             )
 
         finished_counter = []
@@ -250,6 +255,7 @@ class ApiWorkerAndS1Test(GuiStage2BaseTestCase):
             with (
                 mock.patch.dict(sys.modules, self._make_fake_dashscope_module(fake_error_call)),
                 mock.patch.object(QMessageBox, "critical") as mock_crit,
+                mock.patch.object(win, "save_settings", wraps=win.save_settings) as spy_save,
             ):
                 win.analyze_scene_action()
                 win.api_worker.finished.connect(lambda: finished_counter.append(1))
@@ -258,6 +264,12 @@ class ApiWorkerAndS1Test(GuiStage2BaseTestCase):
             self.assertEqual(len(finished_counter), 1)
             mock_crit.assert_called_once()
             self.assertTrue(win._api_had_error)
+            self.assertIn("已接收的半截流式分析", win.api_output_text.toPlainText())
+            self.assertEqual(spy_save.call_count, 0)
+            self.assertEqual(
+                win.statusBar().currentMessage(),
+                win.i18n["status_ready"],
+            )
             self.assertNotEqual(
                 win.statusBar().currentMessage(),
                 win.i18n["status_analysis_complete"],
@@ -525,8 +537,29 @@ class QssFilterAndIconContractTest(GuiStage2BaseTestCase):
                 r"QSplitter::handle:horizontal\s*\{([^}]*)\}", qss
             )
             self.assertIsNotNone(horiz_match)
-            self.assertIn("width: 3px;", horiz_match.group(1))
-            self.assertNotIn("height: 3px", horiz_match.group(1))
+            self.assertIn("width: 2px;", horiz_match.group(1))
+            self.assertNotIn("height:", horiz_match.group(1))
+
+            # 验证 Linear 风格核心设计令牌与主行动按钮层级
+            self.assertEqual(P2Txt_new.LINEAR_DARK["bg"], "#0F1115")
+            self.assertEqual(P2Txt_new.LINEAR_LIGHT["bg"], "#F7F8FA")
+            self.assertEqual(P2Txt_new.LINEAR_DARK["accent"], "#5E6AD2")
+            self.assertEqual(win.analyze_button.objectName(), "primaryActionButton")
+            self.assertIn("QPushButton#primaryActionButton", qss)
+            self.assertIn("#5E6AD2", qss)
+
+            # 验证 LinearCheckBox 勾选态渲染出清晰亮色对勾像素
+            win.remember_key_checkbox.resize(110, 26)
+            win.remember_key_checkbox.setChecked(True)
+            img = win.remember_key_checkbox.grab().toImage()
+            bright_pixels = 0
+            for x in range(min(26, img.width())):
+                for y in range(img.height()):
+                    c = img.pixelColor(x, y)
+                    if c.red() > 235 and c.green() > 235 and c.blue() > 235:
+                        bright_pixels += 1
+            self.assertGreater(bright_pixels, 5)
+            win.remember_key_checkbox.setChecked(False)
         finally:
             win.close()
 

@@ -52,7 +52,7 @@ I18N_TEXTS = {
         "window_title": "Point Cloud Scene Analyzer",
         "load_button": "Load Point Cloud (.txt)",
         "analyze_button": "Analyze Scene with VLM",
-        "clear_button": "Clear Output & Views",
+        "clear_button": "Clear Output && Views",
         "dark_mode_button": "Switch to Dark Mode",
         "light_mode_button": "Switch to Light Mode",
         "api_key_label": "Dashscope API Key:",

@@ -1,41 +1,82 @@
 import argparse
 import os
+import re
+import warnings
 
-def process_las_files(folder_path):
-    # 遍历指定目录下的所有文件
-    for filename in os.listdir(folder_path):
-        # 筛选出不包含'out'且以'.txt'结尾的文件
-        if 'out' not in filename and filename.endswith('.txt'):
-            file_path = os.path.join(folder_path, filename)
+SCENE_OUTPUT_RE = re.compile(r'^scene_\d+\.txt$', re.IGNORECASE)
+OUT_SEGMENT_RE = re.compile(r'(?i)(^|[_\-.])out([_\-.]|$)')
+FILE_NUMBER_RE = re.compile(r'_(\d+)\.txt$', re.IGNORECASE)
 
-            # 读取原始文件
-            with open(file_path, 'r') as file:
-                lines = file.readlines()
 
-            # 处理每一行，只保留第1、2、3和7列，并附加一列为0
-            processed_lines = []
-            for line in lines:
+def process_las_files(folder_path, output_dir=None):
+    target_dir = folder_path if output_dir is None else output_dir
+
+    # 第一阶段：排序扫描普通 .txt 文件并做整批撞号预检，冲突时不落盘
+    jobs = []
+    seen_numbers = {}
+
+    for filename in sorted(os.listdir(folder_path)):
+        file_path = os.path.join(folder_path, filename)
+        if not os.path.isfile(file_path) or not filename.lower().endswith('.txt'):
+            continue
+        if SCENE_OUTPUT_RE.match(filename):
+            continue
+        if OUT_SEGMENT_RE.search(filename):
+            continue
+
+        match = FILE_NUMBER_RE.search(filename)
+        if match is None:
+            warnings.warn(
+                f"跳过文件名未匹配 '_<编号>.txt' 的文件: {filename}",
+                UserWarning,
+                stacklevel=2,
+            )
+            continue
+
+        raw_num = match.group(1)
+        num_key = int(raw_num)
+        new_filename = f'scene_{raw_num}.txt'
+
+        if num_key in seen_numbers:
+            prev_name = seen_numbers[num_key]
+            raise ValueError(
+                f"输出编号冲突：{prev_name!r} 与 {filename!r} 均映射到编号 {num_key}（{new_filename}）。"
+            )
+        seen_numbers[num_key] = filename
+        jobs.append((file_path, os.path.join(target_dir, new_filename)))
+
+    if output_dir is not None and jobs:
+        os.makedirs(target_dir, exist_ok=True)
+
+    # 第二阶段：预检通过后按 UTF-8 逐文件转换写出
+    for src_path, dst_path in jobs:
+        processed_lines = []
+        with open(src_path, 'r', encoding='utf-8') as src_file:
+            for line in src_file:
                 columns = line.split()
                 if len(columns) >= 7:
-                    new_line = ' '.join([columns[0], columns[1], columns[2], columns[6], '0']) + '\n'
+                    new_line = ' '.join(
+                        [columns[0], columns[1], columns[2], columns[6], '0']
+                    ) + '\n'
                     processed_lines.append(new_line)
 
-            # 获取文件名中的编号
-            file_num = filename.split('_')[1].split('.')[0]
-            new_filename = f'scene_{file_num}.txt'
-            new_file_path = os.path.join(folder_path, new_filename)
-
-            # 将处理后的内容写入新文件
-            with open(new_file_path, 'w') as new_file:
-                new_file.writelines(processed_lines)
+        with open(dst_path, 'w', encoding='utf-8') as dst_file:
+            dst_file.writelines(processed_lines)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='把目录下的点云 .txt 转成 5 列的 scene_<编号>.txt')
-    # 指定文件夹路径
-    parser.add_argument('folder_path', help='含原始 .txt 的目录，结果写回同一目录')
+    parser = argparse.ArgumentParser(
+        description='把目录下的点云 .txt 转成 5 列的 scene_<编号>.txt'
+    )
+    parser.add_argument('folder_path', help='含原始 .txt 的输入目录')
+    parser.add_argument(
+        '-o',
+        '--output-dir',
+        default=None,
+        help='可选输出目录（默认写回输入目录）',
+    )
     args = parser.parse_args(argv)
-    process_las_files(args.folder_path)
+    process_las_files(args.folder_path, output_dir=args.output_dir)
 
 
 if __name__ == '__main__':

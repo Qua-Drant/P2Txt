@@ -1,13 +1,11 @@
 import sys
 import os
 import numpy as np
-import matplotlib.pyplot as plt
 import warnings
 
 # 忽略弃用警告
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
-import re
 import open3d as o3d  # <<-- 添加Open3D库导入
 
 from PyQt6.QtWidgets import (
@@ -21,121 +19,20 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSettings
 # 新增 cast
 from typing import Protocol, Any, cast
 
-from pylab import mpl
-# 设置matplotlib的中文字体
-mpl.rcParams["font.sans-serif"] = ["SimHei"]
+from p2txt_core import (
+    CJK_FONT_FALLBACK,
+    I18N_TEXTS,
+    LABEL_COLORS,
+    configure_matplotlib_fonts,
+    consolidate_vlm_output as _consolidate_vlm_output,
+    hex_to_rgb_float,
+    labels_to_rgb,
+    load_point_cloud,
+    render_point_cloud_views,
+    render_view,
+)
 
-LABEL_COLORS = {
-    0: ("Other", "#A9A9A9"), 1: ("Buildings", "#FF0000"), 2: ("Trees", "#228B22"),
-    3: ("Cars", "#0000FF"), 4: ("Roads", "#FFFF00"), 5: ("Poles", "#FFA500"),
-}
-
-def load_point_cloud(file_path):
-    try:
-        # 尝试加载，允许文件为空或仅包含注释导致数据为空
-        data = np.loadtxt(file_path)
-
-        # 检查数据是否为空（例如文件只有注释或空白，loadtxt会跳过）
-        if data.size == 0:
-            # 如果loadtxt结果为空数组（如文件只有注释或为空）
-            # 取决于np版本和文件内容，loadtxt可能报错或返回空
-            # 这个显式检查处理返回空的情况
-            raise ValueError(
-                "点云文件中未找到数据。文件可能为空或仅包含注释。"
-            )
-
-        if data.ndim == 1:  # 处理文件中只有一个点的情况
-            if data.shape[0] == 5:
-                data = data.reshape(1, 5)
-            else:
-                raise ValueError(
-                    f"文件中单行数据不是5列。实际为{data.shape[0]}列。应为x y z intensity label。")
-        elif data.shape[1] != 5:
-            raise ValueError(
-                f"点云数据必须正好有5列（x y z intensity label）。实际为{data.shape[1]}列。")
-
-        points = data[:, :3]  # x, y, z
-        intensity = data[:, 3]  # 强度
-        labels = data[:, 4].astype(int)  # 标签，确保为整数
-
-        # 返回单独的x,y,z用于2D视图（兼容旧代码）
-        x_coords = points[:, 0]
-        y_coords = points[:, 1]
-        z_coords = points[:, 2]
-
-        return x_coords, y_coords, z_coords, labels, intensity, points
-
-    except ValueError as ve:  # 捕获loadtxt的特定错误或自定义ValueError
-        print(f"加载点云出错（ValueError）：{ve}")
-        raise  # 重新抛出以便调用方捕获
-    except Exception as e:  # 捕获加载过程中的其他潜在错误
-        print(f"加载点云时发生意外错误：{e}")
-        raise  # 重新抛出以便调用方捕获
-
-
-def render_view(x_coords, y_coords, labels, view_name, save_dir, i18n_texts):
-    plt.figure(figsize=(10, 8))
-    # unique_labels将是NumPy数组。如果labels为None或空，np.unique([])为np.array([])
-    unique_labels = np.unique(labels) if labels is not None and labels.size > 0 else np.array([])
-
-    for label_id in unique_labels:  # 如果unique_labels为空，此循环不会执行
-        if label_id in LABEL_COLORS:
-            label_name, color = LABEL_COLORS[label_id]
-            mask = labels == label_id
-            plt.scatter(x_coords[mask], y_coords[mask], c=color, s=1, label=label_name, marker='.')
-        else:
-            print(f"警告：标签ID {label_id} 不在LABEL_COLORS中，跳过。")
-
-    # 如果没有找到唯一标签（如labels数组为空或所有标签未知）
-    # 但有点存在，则用默认颜色绘制
-    # 检查unique_labels是否为空
-    if unique_labels.size == 0 and (x_coords is not None and x_coords.size > 0):
-        plt.scatter(x_coords, y_coords, c=LABEL_COLORS[0][1], s=1, label=LABEL_COLORS[0][0], marker='.')
-
-    plt.axis('equal')
-    plt.title(f'{view_name} {i18n_texts["view_title_suffix"]}')
-    plt.xlabel('X')
-    plt.ylabel('Y')
-    handles, legend_labels = [], []
-    sorted_label_colors = sorted(LABEL_COLORS.items())
-
-    # 根据实际唯一标签生成图例，或如果没有特定标签但有点则显示默认图例
-    for label_id, (label_name, color) in sorted_label_colors:
-        # 条件：label_id在数据中出现的唯一标签中
-        # 或唯一标签数组为空且为默认标签（0），且有点可显示默认图例
-        if label_id in unique_labels or \
-                (unique_labels.size == 0 and label_id == 0 and (x_coords is not None and x_coords.size > 0)):
-            handles.append(
-                plt.Line2D([0], [0], marker='o', color='w', label=label_name, markerfacecolor=color, markersize=10))
-            legend_labels.append(label_name)
-
-    if handles:
-        plt.legend(handles, legend_labels, markerscale=1, fontsize=8, loc='upper right', frameon=True)
-    else:
-        # 如果x_coords为空，或没有标签匹配LABEL_COLORS，可能会出现这种情况
-        print(f"{view_name}中未找到已知标签或无数据用于图例。")
-    plt.tight_layout()
-    file_path = os.path.join(save_dir, f'{view_name.lower().replace(" ", "_")}_view.png')
-    plt.savefig(file_path, dpi=300)
-    plt.close()
-    print(f"{i18n_texts['saved_view_message']}: {view_name}")
-    return file_path
-
-
-def render_point_cloud_views(file_path, save_dir, i18n_texts):
-    if not os.path.exists(save_dir): os.makedirs(save_dir)
-    x, y, z, label_data, _, _points_for_3d = load_point_cloud(file_path)
-    paths = {}
-    # 仅当label_data不为None且不为空时渲染2D视图
-    if label_data is not None and label_data.size > 0:
-        paths['top'] = render_view(x, y, label_data, i18n_texts['top_view_name'], save_dir, i18n_texts)
-        paths['front'] = render_view(x, z, label_data, i18n_texts['front_view_name'], save_dir, i18n_texts)
-        paths['side'] = render_view(y, z, label_data, i18n_texts['side_view_name'], save_dir, i18n_texts)
-        print(f"{i18n_texts['render_complete_message']} {save_dir}")
-    else:
-        # 该消息也适用于load_point_cloud返回空label_data数组的情况
-        print("点云加载无有效标签或无数据点，跳过二维视图生成。")
-    return paths
+configure_matplotlib_fonts()
 
 
 # 新增：信号协议，帮助类型检查器识别 emit/connect
@@ -229,70 +126,6 @@ MORANDI_DARK = {
     "button": "#5A5E61", "button_fg": "#E0E0E0", "border": "#2A2D2F", "text_area_bg": "#2B2B2B",
 }
 
-I18N_TEXTS = {
-    "en": {
-        "window_title": "Point Cloud Scene Analyzer", "load_button": "Load Point Cloud (.txt)",
-        "analyze_button": "Analyze Scene with VLM", "clear_button": "Clear Output & Views",
-        "dark_mode_button": "Switch to Dark Mode", "light_mode_button": "Switch to Light Mode",
-        "api_key_label": "Dashscope API Key:", "output_label": "VLM Analysis:",
-        "views_tab_label": "Generated Views",
-        "threed_view_tab_label": "3D View",
-        "launch_3d_button": "Launch 3D Viewer",
-        "threed_placeholder": "Load a point cloud and click 'Launch 3D Viewer'.",
-        "status_ready": "Ready. Load a point cloud file.",
-        "status_loading_file": "Loading file: {file_path}", "status_generating_views": "Generating 2D views...",
-        "status_views_generated": "2D views generated. Ready for analysis or 3D view.",
-        "status_views_skipped": "Point cloud loaded. 2D views skipped (no labels/data). Ready for 3D view or analysis if applicable.",
-        # New/Updated
-        "status_analyzing": "Analyzing scene with VLM... Please wait.",
-        "status_analysis_complete": "Analysis complete.",
-        "status_analysis_partial": "Receiving analysis...", "error_title": "Error",
-        "error_no_file": "Please load a point cloud file first.",
-        "error_no_views": "Please generate views first (load a file).",
-        "error_no_api_key": "Please enter your Dashscope API Key.",
-        "error_loading_point_cloud": "Failed to load point cloud: {error}",
-        "error_generating_views": "Failed to generate 2D views: {error}",
-        "error_loading_image": "Error loading image for display.",
-        "error_launching_3d": "Failed to launch 3D viewer: {error}",
-        "output_dir_name": "output_views", "top_view_name": "Top", "front_view_name": "Front", "side_view_name": "Side",
-        "view_title_suffix": "View", "saved_view_message": "Saved",
-        "render_complete_message": "2D view rendering complete, images saved in:",
-        "language_select_label": "Language:",
-        "views_placeholder": "Load a point cloud to generate 2D views (requires labels/data).",  # Modified
-        "system_prompt": """You are a helpful AI assistant specializing in point cloud scene understanding. Given three orthogonal 2D projected views (top, front, side) of a 3D point cloud scene, describe the scene in detail. Identify major objects, their spatial relationships, and the overall environment type if possible. Be concise and informative.""",
-        "user_prompt": """Please analyze these three views of a point cloud scene and provide a comprehensive description."""
-    },
-    "zh": {
-        "window_title": "点云场景分析器", "load_button": "加载点云文件 (.txt)",
-        "analyze_button": "调用VLM分析场景", "clear_button": "清除输出和视图",
-        "dark_mode_button": "切换深色模式", "light_mode_button": "切换浅色模式",
-        "api_key_label": "Dashscope API 密钥:", "output_label": "VLM分析结果:",
-        "views_tab_label": "生成的视图",
-        "threed_view_tab_label": "三维视图",
-        "launch_3d_button": "启动三维查看器",
-        "threed_placeholder": "加载点云后，点击“启动三维查看器”。",
-        "status_ready": "就绪。请加载点云文件。",
-        "status_loading_file": "正在加载文件: {file_path}", "status_generating_views": "正在生成二维视图...",
-        "status_views_generated": "二维视图已生成。可以开始分析或查看三维视图。",
-        "status_views_skipped": "点云已加载。二维视图已跳过（无标签/数据）。可进行三维查看或VLM分析（若适用）。",
-        # New/Updated
-        "status_analyzing": "正在调用VLM分析场景... 请稍候。",
-        "status_analysis_complete": "分析完成。", "status_analysis_partial": "正在接收分析结果...",
-        "error_title": "错误", "error_no_file": "请先加载点云文件。",
-        "error_no_views": "请先生成视图 (加载文件)。", "error_no_api_key": "请输入您的Dashscope API密钥。",
-        "error_loading_point_cloud": "加载点云失败: {error}", "error_generating_views": "生成二维视图失败: {error}",
-        "error_loading_image": "错误：无法加载图片用于显示。",
-        "error_launching_3d": "启动三维查看器失败: {error}",
-        "output_dir_name": "output_views_zh", "top_view_name": "俯视图", "front_view_name": "正视图",
-        # output_dir_name changed for zh
-        "side_view_name": "侧视图",
-        "view_title_suffix": "视图", "saved_view_message": "已保存",
-        "render_complete_message": "二维视图渲染完成，图像保存在：",
-        "language_select_label": "语言:", "views_placeholder": "加载点云以生成二维视图（需要标签/数据）。",  # Modified
-        "system_prompt": """你是一个精通点云场景理解的AI助手。给定一个三维点云场景的三个正交二维投影视图（俯视图、正视图、侧视图），请详细描述这个场景。识别主要的物体，它们的空间关系，如果可能的话，判断整体环境类型。请做到简洁且信息丰富。""",
-        "user_prompt": """请分析这三张点云场景的视图，并提供一个全面的描述。"""
-    }
-}
 
 class PointCloudAnalyzerApp(QMainWindow):
     def __init__(self):
@@ -702,20 +535,17 @@ class PointCloudAnalyzerApp(QMainWindow):
             pcd = o3d.geometry.PointCloud()
             pcd.points = o3d.utility.Vector3dVector(points)
 
+            default_color_rgb = hex_to_rgb_float(LABEL_COLORS[0][1]) if 0 in LABEL_COLORS else (0.5, 0.5, 0.5)
             if labels is not None and labels.size > 0:  # 检查标签数组是否不为空
-                label_colors_int_keys = {int(k): QColor(v[1]).getRgbF()[:3] for k, v in LABEL_COLORS.items()}
-                default_color_rgb = QColor(LABEL_COLORS[0][1]).getRgbF()[:3] if 0 in LABEL_COLORS else (0.5, 0.5, 0.5)
-
                 # 确保标签数组长度与点数组相同（如果用于着色）
                 if len(labels) == len(points):
-                    colors = np.array([label_colors_int_keys.get(label, default_color_rgb) for label in labels])
+                    colors = labels_to_rgb(labels, LABEL_COLORS)
                     pcd.colors = o3d.utility.Vector3dVector(colors)
                 else:
                     print(
                         f"警告: 点数 ({len(points)}) 与标签数 ({len(labels)}) 不匹配。使用默认颜色进行3D视图。")
                     pcd.paint_uniform_color(default_color_rgb)
             else:
-                default_color_rgb = QColor(LABEL_COLORS[0][1]).getRgbF()[:3] if 0 in LABEL_COLORS else (0.5, 0.5, 0.5)
                 pcd.paint_uniform_color(default_color_rgb)
 
             vis = o3d.visualization.Visualizer()
@@ -804,12 +634,7 @@ class PointCloudAnalyzerApp(QMainWindow):
         self.api_worker.start()
 
     def consolidate_vlm_output(self, text_input: str) -> str:
-        if not text_input: return ""
-        text = text_input.strip()
-        # 合并多余换行，但保留列表/格式化所需换行
-        text = re.sub(r'\n(?!\s*([#*-]|\d+\.|\n|$))', ' ', text)  # 替换非列表的单换行为空格
-        text = re.sub(r'\n{3,}', '\n\n', text)  # 3个及以上换行缩减为2个
-        return text.strip()
+        return _consolidate_vlm_output(text_input)
 
     def append_api_result(self, partial_result):
         self.raw_vlm_output_buffer += partial_result

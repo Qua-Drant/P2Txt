@@ -48,10 +48,10 @@ def process_las_files(folder_path, output_dir=None):
     if output_dir is not None and jobs:
         os.makedirs(target_dir, exist_ok=True)
 
-    # 第二阶段：预检通过后按 UTF-8 逐文件转换写出
+    # 第二阶段：预检通过后按 UTF-8（兼容 BOM）逐文件转换写出
     for src_path, dst_path in jobs:
         processed_lines = []
-        with open(src_path, 'r', encoding='utf-8') as src_file:
+        with open(src_path, 'r', encoding='utf-8-sig') as src_file:
             for line in src_file:
                 columns = line.split()
                 if len(columns) >= 7:

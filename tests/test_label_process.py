@@ -84,6 +84,18 @@ class MainTest(unittest.TestCase):
                 [[1.0, 2.0, 3.0, 10.0, 4.0]],
             )
 
+    def test_utf8_bom_input_file_supported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before = os.path.join(tmp, 'bom_in.txt')
+            after = os.path.join(tmp, 'bom_out.txt')
+            with open(before, 'w', encoding='utf-8-sig') as f:
+                f.write('1.0 2.0 3.0 10.0 0.0 5.0\n')
+            label_process.process_file(before, after)
+            np.testing.assert_array_equal(
+                np.loadtxt(after, ndmin=2),
+                [[1.0, 2.0, 3.0, 10.0, 5.0]],
+            )
+
     def test_file_with_fewer_than_five_columns_or_empty_raises_value_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             four_col = os.path.join(tmp, 'four.txt')

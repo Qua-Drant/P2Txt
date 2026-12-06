@@ -69,6 +69,10 @@ I18N_TEXTS = {
         "status_analyzing": "Analyzing scene with VLM... Please wait.",
         "status_analysis_complete": "Analysis complete.",
         "status_analysis_partial": "Receiving analysis...",
+        "status_load_cancelled": "Loading cancelled.",
+        "remember_key_checkbox": "Remember Key",
+        "env_api_key_detected_placeholder": "Using DASHSCOPE_API_KEY from env",
+        "env_api_key_hint": "Detected DASHSCOPE_API_KEY in environment; leave input blank to use it.",
         "cancel_button": "Cancel",
         "progress_title": "Processing",
         "error_title": "Error",
@@ -120,6 +124,10 @@ I18N_TEXTS = {
         "status_analyzing": "正在调用VLM分析场景... 请稍候。",
         "status_analysis_complete": "分析完成。",
         "status_analysis_partial": "正在接收分析结果...",
+        "status_load_cancelled": "已取消加载。",
+        "remember_key_checkbox": "记住密钥",
+        "env_api_key_detected_placeholder": "已检测到环境变量 DASHSCOPE_API_KEY",
+        "env_api_key_hint": "已检测到环境变量 DASHSCOPE_API_KEY，输入框留空即可直接使用。",
         "cancel_button": "取消",
         "progress_title": "处理中",
         "error_title": "错误",
@@ -339,17 +347,20 @@ def render_view(
     FigureCanvasAgg(fig)
     ax = fig.add_subplot(111)
 
-    unique_labels = (
-        np.unique(labels)
-        if labels is not None and labels.size > 0
-        else np.array([], dtype=np.int64)
-    )
+    if labels is not None and labels.size > 0:
+        known_arr = np.array([int(k) for k in LABEL_COLORS.keys()], dtype=np.int64)
+        labels_i64 = np.asarray(labels, dtype=np.int64)
+        effective_labels = np.where(np.isin(labels_i64, known_arr), labels_i64, 0)
+        unique_labels = np.unique(effective_labels)
+    else:
+        effective_labels = labels
+        unique_labels = np.array([], dtype=np.int64)
 
     for label_id in unique_labels:
         int_label = int(label_id)
         if int_label in LABEL_COLORS:
             label_name, color = LABEL_COLORS[int_label]
-            mask = labels == label_id
+            mask = effective_labels == label_id
             ax.scatter(
                 x_coords[mask],
                 y_coords[mask],
@@ -451,17 +462,22 @@ def get_vlm_image_paths(view_paths: dict[str, str]) -> dict[str, str]:
     return result
 
 
-def render_point_cloud_views(
-    file_path: str,
+def render_loaded_point_cloud_views(
+    x,
+    y,
+    z,
+    label_data,
     save_dir: str,
     i18n_texts: dict,
     max_points: int = MAX_2D_RENDER_POINTS,
     seed: int = DOWNSAMPLE_RANDOM_SEED,
     vlm_max_side: int = VLM_MAX_IMAGE_SIDE,
+    should_cancel=None,
 ) -> dict[str, str]:
-    """加载点云并生成三正交高清二维视图及 <=1280px ASCII 名 *_vlm.png 缩略图。"""
+    """对已加载内存的点云数组生成三正交二维视图及 <=1280px ASCII 名 *_vlm.png，支持协作式取消。"""
+    if should_cancel is not None and should_cancel():
+        return {}
     os.makedirs(save_dir, exist_ok=True)
-    x, y, z, label_data, _, _ = load_point_cloud(file_path)
     paths: dict[str, str] = {}
 
     if label_data is not None and label_data.size > 0:
@@ -474,25 +490,57 @@ def render_point_cloud_views(
             z = z[idx]
             label_data = label_data[idx]
 
-        paths["top"] = render_view(
-            x, y, label_data, i18n_texts["top_view_name"], save_dir, i18n_texts,
-            max_points=max_points, seed=seed,
+        view_specs = (
+            ("top", x, y, i18n_texts["top_view_name"]),
+            ("front", x, z, i18n_texts["front_view_name"]),
+            ("side", y, z, i18n_texts["side_view_name"]),
         )
-        paths["front"] = render_view(
-            x, z, label_data, i18n_texts["front_view_name"], save_dir, i18n_texts,
-            max_points=max_points, seed=seed,
-        )
-        paths["side"] = render_view(
-            y, z, label_data, i18n_texts["side_view_name"], save_dir, i18n_texts,
-            max_points=max_points, seed=seed,
-        )
+        for view_key, vx, vy, view_title in view_specs:
+            if should_cancel is not None and should_cancel():
+                return {}
+            paths[view_key] = render_view(
+                vx,
+                vy,
+                label_data,
+                view_title,
+                save_dir,
+                i18n_texts,
+                max_points=max_points,
+                seed=seed,
+            )
 
         for view_key in ("top", "front", "side"):
+            if should_cancel is not None and should_cancel():
+                return {}
             paths[f"{view_key}_vlm"] = export_vlm_image(
                 paths[view_key], save_dir, view_key, max_side=vlm_max_side
             )
 
     return paths
+
+
+def render_point_cloud_views(
+    file_path: str,
+    save_dir: str,
+    i18n_texts: dict,
+    max_points: int = MAX_2D_RENDER_POINTS,
+    seed: int = DOWNSAMPLE_RANDOM_SEED,
+    vlm_max_side: int = VLM_MAX_IMAGE_SIDE,
+) -> dict[str, str]:
+    """加载点云并生成三正交高清二维视图及 <=1280px ASCII 名 *_vlm.png 缩略图。"""
+    os.makedirs(save_dir, exist_ok=True)
+    x, y, z, label_data, _, _ = load_point_cloud(file_path)
+    return render_loaded_point_cloud_views(
+        x,
+        y,
+        z,
+        label_data,
+        save_dir,
+        i18n_texts,
+        max_points=max_points,
+        seed=seed,
+        vlm_max_side=vlm_max_side,
+    )
 
 
 def consolidate_vlm_output(text_input: str) -> str:

@@ -254,6 +254,29 @@ class RenderAndVlmImageTest(unittest.TestCase):
             with open(path_a, "rb") as fa, open(path_b, "rb") as fb:
                 self.assertEqual(fa.read(), fb.read())
 
+    def test_unknown_labels_fallback_to_other_consistently_with_3d(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            x = np.array([0.0, 1.0, 2.0])
+            y = np.array([0.0, 1.0, 2.0])
+            # 标签 6、7 不在 LABEL_COLORS 中，应统一归入 0 (Other) 绘制，与只有标签 0 的输出一致
+            unknown_dir = os.path.join(tmp, "unknown")
+            other_dir = os.path.join(tmp, "other")
+            p_unknown = p2txt_core.render_view(
+                x, y, np.array([6, 7, 99]), "Top", unknown_dir, p2txt_core.I18N_TEXTS["en"]
+            )
+            p_other = p2txt_core.render_view(
+                x, y, np.array([0, 0, 0]), "Top", other_dir, p2txt_core.I18N_TEXTS["en"]
+            )
+            with open(p_unknown, "rb") as fu, open(p_other, "rb") as fo:
+                self.assertEqual(fu.read(), fo.read())
+
+    def test_explicit_pillow_listed_in_both_requirements_files(self):
+        for fname in ("requirements.txt", "requirements-dev.txt"):
+            req_path = os.path.join(REPO_ROOT, fname)
+            with open(req_path, "r", encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertRegex(text, r"(?im)^pillow\s*>=")
+
 
 class ConsolidateVlmOutputTest(unittest.TestCase):
     def test_merges_soft_breaks_and_keeps_lists_and_headings(self):

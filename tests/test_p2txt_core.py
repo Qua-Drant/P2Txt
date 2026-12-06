@@ -377,5 +377,55 @@ class I18nSymmetryAndTitleTest(unittest.TestCase):
         self.assertEqual(en["clear_button"], "Clear Output && Views")
 
 
+class SampleAndDocsTest(unittest.TestCase):
+    def test_bundled_sample_point_cloud_loads_with_all_six_labels_and_negatives(self):
+        sample_path = os.path.join(REPO_ROOT, "examples", "scene_1.txt")
+        self.assertTrue(os.path.isfile(sample_path))
+        _, _, _, labels, _, points = p2txt_core.load_point_cloud(sample_path)
+        self.assertGreaterEqual(points.shape[0], 400)
+        self.assertLessEqual(points.shape[0], 600)
+        self.assertEqual(set(np.unique(labels).tolist()), {0, 1, 2, 3, 4, 5})
+        self.assertTrue(bool((points < 0).any()))
+
+    def test_docs_images_budget_license_and_readme_relative_links(self):
+        self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "REFACTOR_REPORT.md")))
+
+        license_path = os.path.join(REPO_ROOT, "LICENSE")
+        self.assertTrue(os.path.isfile(license_path))
+        with open(license_path, "r", encoding="utf-8") as handle:
+            lic_text = handle.read()
+        self.assertIn("MIT License", lic_text)
+        self.assertIn("Copyright (c) 2025-2026 Qua-Drant", lic_text)
+
+        images_dir = os.path.join(REPO_ROOT, "docs", "images")
+        self.assertTrue(os.path.isdir(images_dir))
+        png_files = [
+            os.path.join(images_dir, name)
+            for name in os.listdir(images_dir)
+            if name.lower().endswith(".png")
+        ]
+        self.assertGreaterEqual(len(png_files), 2)
+        total_bytes = sum(os.path.getsize(p) for p in png_files)
+        self.assertLess(total_bytes, 450 * 1024)
+
+        link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+        for doc_name in ("README.md", "README.en.md"):
+            doc_path = os.path.join(REPO_ROOT, doc_name)
+            self.assertTrue(os.path.isfile(doc_path))
+            with open(doc_path, "r", encoding="utf-8") as handle:
+                md_text = handle.read()
+            self.assertNotIn("your-username", md_text)
+            self.assertNotIn("P2Txt_new.spec", md_text)
+            for raw_target in link_re.findall(md_text):
+                target = raw_target.strip().split("#", 1)[0]
+                if not target or target.startswith(("http://", "https://", "mailto:")):
+                    continue
+                resolved = os.path.normpath(os.path.join(REPO_ROOT, target))
+                self.assertTrue(
+                    os.path.exists(resolved),
+                    f"{doc_name} 中存在断链: {raw_target!r}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

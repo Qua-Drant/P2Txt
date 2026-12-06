@@ -1,3 +1,4 @@
+import argparse
 import os
 
 def process_las_files(folder_path):
@@ -29,6 +30,13 @@ def process_las_files(folder_path):
                 new_file.writelines(processed_lines)
 
 
-# 指定文件夹路径
-folder_path = r'/mnt/d/Area_22'
-process_las_files(folder_path)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='把目录下的点云 .txt 转成 5 列的 scene_<编号>.txt')
+    # 指定文件夹路径
+    parser.add_argument('folder_path', help='含原始 .txt 的目录，结果写回同一目录')
+    args = parser.parse_args(argv)
+    process_las_files(args.folder_path)
+
+
+if __name__ == '__main__':
+    main()

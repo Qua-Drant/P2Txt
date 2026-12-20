@@ -1,7 +1,7 @@
 # P2Txt — 点云场景三维可视化与多模态智能分析桌面工具
 
 [![CI](https://github.com/Qua-Drant/P2Txt/actions/workflows/ci.yml/badge.svg)](https://github.com/Qua-Drant/P2Txt/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-5E6AD2.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-5E6AD2.svg)](LICENSE)
 ![Python 3.10–3.12](https://img.shields.io/badge/Python-3.10%E2%80%933.12-3776AB.svg)
 
 简体中文 | [English](README.en.md)
@@ -175,7 +175,7 @@ P2Txt/
 ├── requirements.txt             # 完整桌面运行依赖清单
 ├── requirements-dev.txt         # 轻量无头测试与辅助脚本依赖清单
 ├── ico.png                      # 应用程序窗口图标
-├── LICENSE                      # MIT 开源许可证
+├── LICENSE                      # MITNC-1.0 许可协议（源码可见）
 ├── README.md                    # 中文项目文档
 └── README.en.md                 # 英文项目文档
 ```
@@ -194,6 +194,6 @@ QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v
 
 ---
 
-## 开源许可证
+## 许可协议
 
-本项目基于 [MIT License](LICENSE) 开源，Copyright (c) 2025-2026 Qua-Drant。
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`），属于源码可见（source-available）许可协议，而非 OSI 开源许可证。Copyright (c) 2025-2026 Qua-Drant。

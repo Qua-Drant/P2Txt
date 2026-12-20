@@ -394,7 +394,8 @@ class SampleAndDocsTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(license_path))
         with open(license_path, "r", encoding="utf-8") as handle:
             lic_text = handle.read()
-        self.assertIn("MIT License", lic_text)
+        self.assertIn("MIT + NO CLAUDE License (MITNC-1.0)", lic_text)
+        self.assertIn("SPDX-License-Identifier: LicenseRef-MITNC-1.0", lic_text)
         self.assertIn("Copyright (c) 2025-2026 Qua-Drant", lic_text)
 
         images_dir = os.path.join(REPO_ROOT, "docs", "images")

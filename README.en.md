@@ -1,7 +1,7 @@
 # P2Txt — 3D Point Cloud Visualization & Multimodal VLM Scene Analyzer
 
 [![CI](https://github.com/Qua-Drant/P2Txt/actions/workflows/ci.yml/badge.svg)](https://github.com/Qua-Drant/P2Txt/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-5E6AD2.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-5E6AD2.svg)](LICENSE)
 ![Python 3.10–3.12](https://img.shields.io/badge/Python-3.10%E2%80%933.12-3776AB.svg)
 
 [简体中文](README.md) | English
@@ -173,7 +173,7 @@ P2Txt/
 ├── requirements.txt             # Full desktop runtime dependencies
 ├── requirements-dev.txt         # Lightweight headless test & CLI dependencies
 ├── ico.png                      # Application window icon
-├── LICENSE                      # MIT License
+├── LICENSE                      # MITNC-1.0 License (source-available)
 ├── README.md                    # Chinese documentation
 └── README.en.md                 # English documentation
 ```
@@ -194,4 +194,4 @@ QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v
 
 ## License
 
-Released under the [MIT License](LICENSE). Copyright (c) 2025-2026 Qua-Drant.
+Released under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`), a source-available license (not an OSI-approved open-source license). Copyright (c) 2025-2026 Qua-Drant.
